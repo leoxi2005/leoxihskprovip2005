@@ -5,6 +5,7 @@ import { EngineContext, useGameState } from './engine/useEngine';
 import { Arcade } from './screens/Arcade';
 import { Exam } from './screens/Exam';
 import { Home } from './screens/Home';
+import { LichOn } from './screens/LichOn';
 import { Notebook } from './screens/Notebook';
 import { Quiz } from './screens/Quiz';
 import { Result } from './screens/Result';
@@ -47,6 +48,8 @@ function Screens() {
       return <Stats />;
     case 'arcade':
       return <Arcade />;
+    case 'lich':
+      return <LichOn />;
     default:
       return <Home />;
   }

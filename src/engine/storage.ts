@@ -34,6 +34,8 @@ export const KEYS = {
   rank: 'hskq_rank',
   /** Độ dài buổi Luyện từng phần, tính theo bội số của một đề. */
   drillLen: 'hskq_drill_len',
+  /** Lịch ôn mỗi ngày: bài PREP đã xong, thẻ flashcard, điểm, streak — xem `lichOn.ts`. */
+  lich: 'hskq_lich',
 } as const;
 
 /** localStorage can throw (private mode, quota) — progress is best-effort. */
@@ -302,6 +304,7 @@ const BACKED_UP: string[] = [
   KEYS.exam,
   KEYS.plan,
   KEYS.drill,
+  KEYS.lich,
 ];
 
 export interface Backup {

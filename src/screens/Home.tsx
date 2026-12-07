@@ -1,13 +1,10 @@
 import { DECK, IMAGES, NEW_TOPICS } from '../data';
 import { ARCADES, loadBest } from '../engine/arcade';
 import { GAME_CARDS } from '../engine/games';
-import { LOCKED_UNTIL_CLEAR } from '../engine/plan';
-import type { GameId } from '../engine/types';
 import { useEngine, useGameState } from '../engine/useEngine';
 import { Bar } from '../components/Bar';
-import { DailyPlan } from '../components/DailyPlan';
 import { Quests } from '../components/Quests';
-import { RegisterAlert } from '../components/RegisterAlert';
+import { HomNay } from '../components/HomNay';
 import { RewardModal } from '../components/RewardModal';
 import { SettingsPanel } from '../components/SettingsPanel';
 import { SoundCheck } from '../components/SoundCheck';
@@ -57,9 +54,6 @@ export function Home() {
   const best = engine.bestEndless();
   // Kỷ lục các trò chơi, đọc một lần cho cả ba thẻ.
   const arcadeBest = loadBest();
-  // Read once: every card asks the same question, and the plan walks the whole deck.
-  const planClear = engine.plan().clear;
-  const lockedGame = (g: GameId) => !planClear && LOCKED_UNTIL_CLEAR.includes(g);
 
   return (
     <div
@@ -68,7 +62,8 @@ export function Home() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: 24,
+        // Trên điện thoại 24 + 38 px mỗi bên ăn mất gần một phần ba bề ngang.
+        padding: 'clamp(8px, 3vw, 24px)',
       }}
     >
       <div
@@ -79,7 +74,7 @@ export function Home() {
           border: `3px solid ${C.ink}`,
           borderRadius: 28,
           boxShadow: shadow(8),
-          padding: '34px 38px 30px',
+          padding: 'clamp(18px, 5vw, 34px) clamp(12px, 4.5vw, 38px) 30px',
           textAlign: 'center',
           animation: 'fadeup .5s ease',
         }}
@@ -190,8 +185,7 @@ export function Home() {
           ))}
         </div>
 
-        <RegisterAlert />
-        <DailyPlan />
+        <HomNay />
 
         <Quests />
 
@@ -502,22 +496,22 @@ export function Home() {
           </button>
           <button
             onClick={() => engine.startGame('endless')}
-            disabled={!canPlay || lockedGame('endless')}
-            title={lockedGame('endless') ? 'Xong nhiệm vụ bắt buộc hôm nay để mở khoá' : 'Phím S'}
-            className={canPlay && !lockedGame('endless') ? 'lift lift-5' : undefined}
+            disabled={!canPlay}
+            title="Phím S"
+            className={canPlay ? 'lift lift-5' : undefined}
             style={{
-              background: canPlay && !lockedGame('endless') ? C.ink : C.edge,
-              color: canPlay && !lockedGame('endless') ? C.soft : '#fff',
-              border: `3px solid ${canPlay && !lockedGame('endless') ? C.ink : C.edge}`,
+              background: canPlay ? C.ink : C.edge,
+              color: canPlay ? C.soft : '#fff',
+              border: `3px solid ${canPlay ? C.ink : C.edge}`,
               borderRadius: 18,
               padding: '15px 32px',
               fontSize: 20,
               fontWeight: 800,
-              cursor: canPlay && !lockedGame('endless') ? 'pointer' : 'not-allowed',
-              boxShadow: canPlay && !lockedGame('endless') ? shadow(5, C.red) : 'none',
+              cursor: canPlay ? 'pointer' : 'not-allowed',
+              boxShadow: canPlay ? shadow(5, C.red) : 'none',
             }}
           >
-            {lockedGame('endless') ? '🔒' : '♾️'} Sinh Tồn{best > 0 ? ` · KL ${best}` : ''}
+            ♾️ Sinh Tồn{best > 0 ? ` · KL ${best}` : ''}
           </button>
         </div>
 
@@ -644,14 +638,13 @@ export function Home() {
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 12 }}>
             {GAME_CARDS.filter((c) => !c.needsLeech || p.leeches > 0).map((c) => {
-              const locked = lockedGame(c.g);
-              const on = canPlay && !locked;
+              const on = canPlay;
               return (
               <button
                 key={c.g}
                 onClick={() => engine.startGame(c.g)}
                 disabled={!on}
-                title={locked ? 'Xong nhiệm vụ bắt buộc hôm nay để mở khoá' : `Phím ${c.key.toUpperCase()}`}
+                title={`Phím ${c.key.toUpperCase()}`}
                 className={on ? 'lift lift-4' : undefined}
                 style={{
                   display: 'flex',
@@ -682,15 +675,11 @@ export function Home() {
                     marginBottom: 4,
                   }}
                 >
-                  {locked ? '🔒' : c.icon}
+                  {c.icon}
                 </span>
                 <span style={{ fontSize: 16, fontWeight: 800 }}>{c.name}</span>
                 <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, lineHeight: 1.3 }}>
-                  {locked
-                    ? 'Xong bài bắt buộc để mở'
-                    : c.g === 'leech'
-                      ? `${p.leeches} từ đang mắc kẹt`
-                      : c.desc}
+                  {c.g === 'leech' ? `${p.leeches} từ đang mắc kẹt` : c.desc}
                 </span>
               </button>
               );

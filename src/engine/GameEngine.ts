@@ -19,7 +19,6 @@ import {
   type Meta,
 } from './meta';
 import { ALL_DONE_BONUS, questCtx, questStates, type QuestState } from './quests';
-import { LOCKED_UNTIL_CLEAR, dayPlan, newPerDayFor, type DayPlan } from './plan';
 import { ttsFor } from './questions';
 import { buildSession, endlessBatch, nextFinale, pools, topicsOf, type TopicSel } from './session';
 import {
@@ -237,6 +236,18 @@ export class GameEngine {
     this.setState({ mode: 'exam' });
   };
 
+  /** Buổi lật thẻ đang mở: ôn hằng ngày, 10 từ mới của thứ Tư, hay ôn thêm. */
+  lichKieu: 'on' | 'moi' | 'them' = 'on';
+
+  openLich = (kieu: 'on' | 'moi' | 'them' = 'on'): void => {
+    this.hushAll();
+    this.lichKieu = kieu;
+    this.setState({ mode: 'lich' });
+  };
+
+  /** Đọc to một từ/câu bằng giọng của app (bản thu sẵn nếu có, không thì giọng máy). */
+  say = (text: string): void => this.audio.speak(text);
+
   openStats = (): void => {
     this.hushAll();
     this.setState({ mode: 'stats' });
@@ -296,31 +307,11 @@ export class GameEngine {
 
   startSession = (): void => this.startGame('mix');
 
-  /** Today's study plan, rebuilt from the log on every read so it is never stale. */
-  plan = (): DayPlan => {
-    const p = this.progress();
-    return dayPlan({
-      settings: this.settings,
-      log: loadLog(),
-      due: p.due,
-      unseen: p.newCount,
-      leeches: p.leeches,
-      newToday: p.newPerDay - p.newLeft,
-    });
-  };
-
-  /** Whether a mode is being held back until today's required work is done. */
-  isLocked = (g: GameId): boolean => LOCKED_UNTIL_CLEAR.includes(g) && !this.plan().clear;
 
   startGame = (g: GameId): void => {
-    // No lock check here on purpose: locking is a choice made where the user picks a
-    // mode (the home screen and the keyboard), not a property of starting a session.
-    // The plan owns the pace: it works out how fast the deck has to be covered, then
-    // tapers that to nothing in the final week. The session builder needs the number
-    // that comes out of both steps, not the raw setting.
-    const plan = this.plan();
-    const perDay = newPerDayFor(plan.phase.id, plan.pace.base);
-    const session = buildSession(g, this.sel, this.srs, { ...this.settings, newPerDay: perDay });
+    // Không còn ngày thi nên không còn nhịp tự tính: số từ mới mỗi ngày là đúng con số
+    // người học đặt trong Cài đặt.
+    const session = buildSession(g, this.sel, this.srs, this.settings);
     if (!session.length) return;
     // Bùa XP tiêu ngay lúc mở phiên, không đợi tới lúc chấm: người chơi phải thấy nó
     // đang bật trong suốt phiên thì mới có cảm giác đang tiêu một thứ đáng giá.
@@ -1067,6 +1058,11 @@ export class GameEngine {
     }
     // The exam owns its own keyboard: a stray Escape must not end a timed paper.
     if (mode === 'exam') return;
+    // Màn lật thẻ tự lo phím của nó; ở đây chỉ giữ Escape để về trang chủ.
+    if (mode === 'lich') {
+      if (e.key === 'Escape') this.goHome();
+      return;
+    }
 
     if ((mode === 'home' || mode === 'result') && e.key === 'Enter') {
       // Without this, a button left focused by an earlier click also fires its own
@@ -1082,8 +1078,7 @@ export class GameEngine {
       // Shortcuts live on the cards themselves, so this can never disagree with the
       // key printed on the button. Endless keeps its own — it sits above the grid.
       const g = e.key.toLowerCase() === 's' ? 'endless' : gameForKey(e.key);
-      // A shortcut must not be a way around the day's plan — the grid greys these out.
-      if (g && !this.isLocked(g)) return this.startGame(g);
+      if (g) return this.startGame(g);
     }
 
     // Bàn phím trong trò chơi là của chính trò đó (mũi tên lái rắn, số bắt chữ),
