@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { BauTroi } from '../components/BauTroi';
+import { HinhTu } from '../components/HinhTu';
 import {
   CACH_LAI,
   CACH_LAI_RUNG,
@@ -7,7 +8,9 @@ import {
   bauTroi,
   cachNgay,
   chamHan,
+  chamHinh,
   chenLai,
+  coHinh,
   diemFsrs,
   goiYChu,
   hangLuyen,
@@ -140,6 +143,8 @@ export function DenLong() {
   const [go, setGo] = useState('');
   const [nhac, setNhac] = useState('');
   const [daGan, setDaGan] = useState(false);
+  /** Đã bấm xem nghĩa ở thẻ hình — đúng thì chỉ tính là "Khó". */
+  const [xemNghia, setXemNghia] = useState(false);
   const [chon, setChon] = useState(-1);
   const [kq, setKq] = useState<KQ | null>(null);
   const [nk, setNk] = useState<Record<string, NK>>({});
@@ -160,6 +165,7 @@ export function DenLong() {
     setGo('');
     setNhac('');
     setDaGan(false);
+    setXemNghia(false);
     setKq(null);
     setChon(-1);
     if (!x) {
@@ -206,7 +212,7 @@ export function DenLong() {
   // -- gõ ---------------------------------------------------------------------------
 
   const cham = (s: string): KetQua | KetQuaHan =>
-    l?.k === 'go' && the ? (l.bac === 1 ? chamPinyin(s, the.p) : chamHan(s, the)) : { k: 'sai' };
+    l?.k === 'go' && the ? (l.hinh ? chamHinh(s, the) : l.bac === 1 ? chamPinyin(s, the.p) : chamHan(s, the)) : { k: 'sai' };
 
   const ketQua = (cuoc: Cuoc) => {
     if (l?.k !== 'go' || !the) return;
@@ -215,7 +221,8 @@ export function DenLong() {
     let hen: number | null = null;
     let xu = 0;
     if (l.lai === 0) {
-      const cham2 = chamFsrs(st, l.id, diemFsrs(dung, cuoc, !!l.moi), ngay, Date.now());
+      const diem = dung && xemNghia ? 2 : diemFsrs(dung, cuoc, !!l.moi);
+      const cham2 = chamFsrs(st, l.id, diem, ngay, Date.now());
       const st2 = luyen ? { ...cham2, daOn: st.daOn } : cham2;
       saveLich(st2);
       setSt(st2);
@@ -251,7 +258,7 @@ export function DenLong() {
     if (buoc === 'go') {
       const r = cham(go);
       if (r.k === 'rong') return;
-      if (r.k === 'banPhim') return setNhac(l.bac === 1 ? 'kb1' : 'kb2');
+      if (r.k === 'banPhim') return setNhac(l.hinh ? 'kb0' : l.bac === 1 ? 'kb1' : 'kb2');
       if (r.k === 'gan' && !daGan) {
         setDaGan(true);
         setNhac('gan:' + r.tu.h + '|' + r.tu.vi);
@@ -415,7 +422,7 @@ export function DenLong() {
           )}
           <div style={{ textAlign: 'left', fontSize: 13.5, fontWeight: 700, color: C.body, lineHeight: 1.65, marginTop: 16 }}>
             <div>
-              <b>Bậc 1</b> · nhìn chữ Hán → tự gõ pinyin có thanh (<code>xue2xi2</code> hoặc <code>xuéxí</code>).
+              <b>Bậc 1</b> · nhìn hình → tự gõ từ (chữ Hán hoặc pinyin). Từ chưa có hình thì nhìn chữ Hán → gõ pinyin có thanh (<code>xue2xi2</code> hoặc <code>xuéxí</code>).
             </div>
             <div>
               <b>Bậc 2</b> · đọc nghĩa tiếng Việt → tự gõ chữ Hán. Từ lên bậc 2 khi bạn đã nhớ nó bền từ 7 ngày.
@@ -503,14 +510,14 @@ export function DenLong() {
       <div style={{ ...the_, animation: 'fadeup .25s ease' }}>
         <div style={{ fontSize: 40 }}>⌨️</div>
         <div style={{ fontSize: 21, fontWeight: 800, marginTop: 4 }}>
-          {l.bac === 1 ? 'Bậc 1 · Nhìn chữ → gõ pinyin' : 'Bậc 2 · Đọc nghĩa → gõ chữ Hán'}
+          {l.bac === 1 ? 'Bậc 1 · Nhìn hình hoặc chữ → gõ từ' : 'Bậc 2 · Đọc nghĩa → gõ chữ Hán'}
         </div>
         <div style={{ fontSize: 16, fontWeight: 700, color: C.body, lineHeight: 1.6, margin: '10px 0 16px' }}>
           {l.bac === 1 ? (
             <>
-              Chuyển bàn phím sang <b>ABC</b> (tắt gõ tiếng Việt và tiếng Trung).
+              Gõ pinyin thì chuyển bàn phím sang <b>ABC</b>, thanh gõ bằng số sau mỗi âm: <code>xue2xi2</code> → xuéxí.
               <br />
-              Thanh gõ bằng số sau mỗi âm: <code>xue2xi2</code> → xuéxí. Thanh nhẹ để trống.
+              Thẻ có hình thì gõ chữ Hán bằng bộ gõ tiếng Trung cũng được.
             </>
           ) : (
             <>
@@ -588,9 +595,12 @@ export function DenLong() {
             <div style={{ fontSize: 17, fontWeight: 800, color: chon === luaChon.ans ? C.okInk : C.badInk }}>
               {chon === luaChon.ans ? '🎯 Đoán trúng!' : 'Đoán trật — giờ thì bạn sẽ nhớ nó hơn đấy.'}
             </div>
+            <HinhTu h={the.h} />
             <Mat the={the} />
             <div style={{ fontSize: 13.5, fontWeight: 800, color: C.purple, marginTop: 10 }}>
-              Lát nữa bạn sẽ phải tự gõ pinyin của từ này — nhìn kỹ thanh điệu.
+              {coHinh(the.id)
+                ? 'Nhìn kỹ hình này — lát nữa chỉ còn hình, bạn tự gõ lại từ (chữ Hán hoặc pinyin).'
+                : 'Lát nữa bạn sẽ phải tự gõ pinyin của từ này — nhìn kỹ thanh điệu.'}
             </div>
             <button className="lift lift-4" onClick={tiep} style={{ ...nut(C.ink, C.soft), marginTop: 12 }}>
               Tiếp (Enter)
@@ -607,12 +617,17 @@ export function DenLong() {
   const R = mem ? doSang(mem, Date.now()) : null;
   const tt = kq ? (kq.dung ? 'sang' : kq.rung ? 'rung' : 'tat') : 'cho';
   const bac1 = l.bac === 1;
+  const hinh = !!l.hinh;
+  const laHan = /\p{Script=Han}/u.test(go);
+  const fontGo = hinh ? (laHan ? F.han : F.py) : bac1 ? F.py : F.han;
 
   return khung(
     <div key={qi + ':' + l.lai} style={{ ...the_, animation: 'fadeup .25s ease' }}>
       <DenNho R={R} tt={tt} />
       <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <span style={chip(bac1 ? C.blue : C.purple)}>{bac1 ? 'Bậc 1 · gõ pinyin' : 'Bậc 2 · gõ chữ Hán'}</span>
+        <span style={chip(hinh ? C.green : bac1 ? C.blue : C.purple)}>
+          {hinh ? '🖼️ Nhìn hình · gõ từ' : bac1 ? 'Bậc 1 · gõ pinyin' : 'Bậc 2 · gõ chữ Hán'}
+        </span>
         {l.lai > 0 && <span style={chip(l.rung ? C.red : C.ochre)}>{l.rung ? '😱 Học lại' : '↻ Học lại'}</span>}
         {l.moi && l.lai === 0 && <span style={chip(C.red)}>Từ vừa học</span>}
         {R !== null && !kq && (
@@ -622,7 +637,29 @@ export function DenLong() {
         )}
       </div>
 
-      {bac1 ? (
+      {hinh ? (
+        <div>
+          <HinhTu h={the.h} />
+          {buoc !== 'kq' && (
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.muted }}>
+              {[...the.h].length} chữ ·{' '}
+              {xemNghia ? (
+                <b style={{ color: C.ink, fontSize: 16 }}>{the.vi}</b>
+              ) : buoc === 'go' ? (
+                <button
+                  onClick={() => {
+                    setXemNghia(true);
+                    input.current?.focus();
+                  }}
+                  style={{ background: 'none', border: 'none', color: C.purple, fontWeight: 800, fontSize: 13.5, cursor: 'pointer', padding: 0, fontFamily: F.ui }}
+                >
+                  💡 Gợi ý nghĩa
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ) : bac1 ? (
         <div style={{ fontFamily: F.han, fontSize: the.h.length > 3 ? 52 : 72, fontWeight: 700, margin: '12px 0 4px', lineHeight: 1.15 }}>{the.h}</div>
       ) : (
         <div style={{ margin: '14px 0 6px' }}>
@@ -640,12 +677,12 @@ export function DenLong() {
             value={go}
             onChange={(e) => {
               setGo(e.target.value);
-              if (nhac === 'kb1' || nhac === 'kb2') setNhac('');
+              if (nhac.startsWith('kb')) setNhac('');
             }}
             onKeyDown={onInputKey}
             readOnly={buoc === 'cuoc'}
-            placeholder={bac1 ? 'gõ pinyin, vd: xue2xi2' : '输入汉字…'}
-            aria-label={bac1 ? 'Gõ pinyin' : 'Gõ chữ Hán'}
+            placeholder={hinh ? 'gõ chữ Hán hoặc pinyin' : bac1 ? 'gõ pinyin, vd: xue2xi2' : '输入汉字…'}
+            aria-label={hinh ? 'Gõ từ trong hình' : bac1 ? 'Gõ pinyin' : 'Gõ chữ Hán'}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -653,8 +690,8 @@ export function DenLong() {
             style={{
               width: '100%',
               boxSizing: 'border-box',
-              fontFamily: bac1 ? F.py : F.han,
-              fontSize: bac1 ? 30 : 38,
+              fontFamily: fontGo,
+              fontSize: fontGo === F.han ? 38 : 30,
               fontWeight: 700,
               textAlign: 'center',
               padding: '10px 12px',
@@ -665,7 +702,7 @@ export function DenLong() {
               marginTop: 10,
             }}
           />
-          {bac1 && go && /[0-5]/.test(go) && (
+          {bac1 && go && !laHan && /[0-5]/.test(go) && (
             <div style={{ fontFamily: F.py, fontSize: 24, fontWeight: 700, color: C.blue, marginTop: 6 }}>{xemTruoc(go)}</div>
           )}
           <Nhac nhac={nhac} />
@@ -704,7 +741,7 @@ export function DenLong() {
               </span>
             )}
           </div>
-          {!kq.dung && <ChiTiet kq={kq} bac1={bac1} />}
+          {!kq.dung && <ChiTiet kq={kq} />}
           {kq.rung && (
             <div style={{ fontSize: 13.5, fontWeight: 700, color: C.body, marginTop: 4 }}>
               Lỗi mình tưởng chắc lại là lỗi được sửa nhớ lâu nhất — từ này sẽ quay lại sớm hơn.
@@ -728,7 +765,7 @@ export function DenLong() {
                 value={go}
                 onChange={(e) => setGo(e.target.value)}
                 onKeyDown={onInputKey}
-                placeholder={bac1 ? the.p : the.h}
+                placeholder={hinh ? `${the.h} hoặc ${the.p}` : bac1 ? the.p : the.h}
                 aria-label="Gõ lại đáp án"
                 autoComplete="off"
                 autoCorrect="off"
@@ -737,7 +774,7 @@ export function DenLong() {
                 style={{
                   width: '100%',
                   boxSizing: 'border-box',
-                  fontFamily: bac1 ? F.py : F.han,
+                  fontFamily: fontGo,
                   fontSize: 26,
                   fontWeight: 700,
                   textAlign: 'center',
@@ -749,7 +786,7 @@ export function DenLong() {
                   marginTop: 6,
                 }}
               />
-              {bac1 && go && /[0-5]/.test(go) && (
+              {bac1 && go && !laHan && /[0-5]/.test(go) && (
                 <div style={{ fontFamily: F.py, fontSize: 19, fontWeight: 700, color: C.blue, marginTop: 4 }}>{xemTruoc(go)}</div>
               )}
               <Nhac nhac={nhac} />
@@ -794,29 +831,26 @@ function Mat({ the }: { the: TheTu }) {
 }
 
 /** Vì sao sai — nói cụ thể đúng chỗ sai, không chỉ "sai rồi". */
-function ChiTiet({ kq, bac1 }: { kq: KQ; bac1: boolean }) {
+function ChiTiet({ kq }: { kq: KQ }) {
   const ct = kq.ct;
   let msg = '';
-  if (bac1) {
-    if (ct.k === 'saiThanh') {
-      const k = ct.dung.findIndex((t, i) => ct.go[i] !== t);
-      msg =
-        `Đúng âm, sai thanh: bạn gõ ${ct.go.join('-') || 'không thanh'}, đúng là ${ct.dung.join('-')}.` +
-        (k >= 0 ? ` Thanh thứ ${k + 1} là ${toneName(ct.dung[k])}.` : '');
-    } else if (ct.k === 'thieuThanh') msg = 'Đúng âm nhưng thiếu thanh — gõ số 1–4 ngay sau mỗi âm.';
-    else msg = `Sai âm — bạn gõ "${kq.go}".`;
-  } else if (ct.k === 'gan') {
-    msg = `«${ct.tu.h}» (${ct.tu.vi}) gần nghĩa, nhưng đáp án là một từ khác.`;
-  } else {
-    msg = `Bạn gõ «${kq.go || '…'}».`;
-  }
+  if (ct.k === 'saiThanh') {
+    const k = ct.dung.findIndex((t, i) => ct.go[i] !== t);
+    msg =
+      `Đúng âm, sai thanh: bạn gõ ${ct.go.join('-') || 'không thanh'}, đúng là ${ct.dung.join('-')}.` +
+      (k >= 0 ? ` Thanh thứ ${k + 1} là ${toneName(ct.dung[k])}.` : '');
+  } else if (ct.k === 'thieuThanh') msg = 'Đúng âm nhưng thiếu thanh — gõ số 1–4 ngay sau mỗi âm.';
+  else if (ct.k === 'saiAm') msg = `Sai âm — bạn gõ "${kq.go}".`;
+  else if (ct.k === 'gan') msg = `«${ct.tu.h}» (${ct.tu.vi}) gần nghĩa, nhưng đáp án là một từ khác.`;
+  else msg = `Bạn gõ «${kq.go || '…'}».`;
   return <div style={{ fontSize: 14.5, fontWeight: 700, color: C.body, marginTop: 4 }}>{msg}</div>;
 }
 
 function Nhac({ nhac }: { nhac: string }) {
   if (!nhac) return null;
   let msg = '';
-  if (nhac === 'kb1') msg = '⌨️ Có vẻ bộ gõ tiếng Việt / tiếng Trung đang bật — chuyển sang ABC rồi gõ lại.';
+  if (nhac === 'kb0') msg = '⌨️ Chưa đọc được — gõ pinyin bằng bàn phím ABC, hoặc chữ Hán bằng bộ gõ tiếng Trung.';
+  else if (nhac === 'kb1') msg = '⌨️ Có vẻ bộ gõ tiếng Việt / tiếng Trung đang bật — chuyển sang ABC rồi gõ lại.';
   else if (nhac === 'kb2') msg = '⌨️ Chưa thấy chữ Hán — bật bộ gõ tiếng Trung (Pinyin) rồi gõ lại.';
   else if (nhac === 'golai') msg = 'Chưa khớp — gõ lại y như đáp án nhé.';
   else if (nhac.startsWith('gan:')) {

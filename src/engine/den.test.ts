@@ -3,7 +3,9 @@ import {
   BAC2_TU,
   bauTroi,
   chamHan,
+  chamHinh,
   chenLai,
+  coHinh,
   diemFsrs,
   goiYChu,
   hangLuyen,
@@ -11,6 +13,7 @@ import {
   xepBuoi,
   type Luot,
 } from './den';
+import { HINH, SO_DO } from '../data/hinh';
 import { DAY_MS } from './fsrs';
 import { FRESH_LICH, LICH, TU, type LichState } from './lichOn';
 
@@ -131,5 +134,65 @@ describe('bầu trời', () => {
     expect(sky[0].R).toBeGreaterThan(0.9);
     expect(sky[0].toiHan).toBe(true);
     expect(sky[1].R).toBeNull();
+  });
+});
+
+describe('hình vẽ cho từ', () => {
+  const tuCuaHinh = (h: string) => TU.find((t) => t.h === h)!;
+
+  it('mỗi dòng hình đều thuộc một từ trong bảng và đúng cú pháp', () => {
+    for (const [h, spec] of Object.entries(HINH)) {
+      expect(TU.some((t) => t.h === h), h).toBe(true);
+      if (spec.startsWith('@')) {
+        const [loai, a, b] = spec.slice(1).split(':');
+        const sd = SO_DO[loai as keyof typeof SO_DO];
+        expect(sd, spec).toBeTruthy();
+        expect(sd.a as readonly string[], spec).toContain(a);
+        if (sd.b.length) expect(sd.b as readonly string[], spec).toContain(b);
+      } else {
+        const phan = spec.split(' / ');
+        expect(phan.length, spec).toBeLessThanOrEqual(2);
+        for (const p of phan) expect(p.trim().length, spec).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('đủ hình cho mọi từ cấp 0–2', () => {
+    const thieu = TU.filter((t) => t.lv <= 2 && !HINH[t.h]).map((t) => t.h);
+    expect(thieu).toEqual([]);
+  });
+
+  it('bậc 1 có hình thì hỏi bằng hình; bậc 2 và từ chưa có hình thì không', () => {
+    const coH = TU.find((t) => HINH[t.h])!.id;
+    const khongH = TU.find((t) => !HINH[t.h])!.id;
+    const moi = TU.filter((t) => HINH[t.h])[1].id;
+    let st = fresh();
+    st = voi(st, coH, 2, 2);
+    st = voi(st, khongH, 2, 2);
+    const bac2 = TU.filter((t) => HINH[t.h])[2].id;
+    st = voi(st, bac2, BAC2_TU, BAC2_TU);
+    const hang = xepBuoi(st, [coH, khongH, bac2, moi], now);
+    const go = (id: string, moiTu = false) => hang.find((l) => l.k === 'go' && l.id === id && !!l.moi === moiTu) as Extract<Luot, { k: 'go' }>;
+    expect(go(coH).hinh).toBe(true);
+    expect(go(khongH).hinh).toBeUndefined();
+    expect(go(bac2).hinh).toBeUndefined();
+    expect(go(moi, true).hinh).toBe(true);
+    expect(coHinh(coH)).toBe(true);
+    expect(coHinh(khongH)).toBe(false);
+  });
+
+  it('chấm thẻ hình: chữ Hán hay pinyin đều được, từ chung hình tính đúng', () => {
+    const zheli = tuCuaHinh('这里');
+    expect(chamHinh('这里', zheli).k).toBe('dung');
+    expect(chamHinh('zhe4li3', zheli).k).toBe('dung');
+    expect(chamHinh('这儿', zheli).k).toBe('dung');
+    expect(chamHinh('zhe4r', zheli).k).toBe('dung');
+    expect(chamHinh('zhe4li4', zheli).k).toBe('saiThanh');
+    expect(chamHinh('', zheli).k).toBe('rong');
+    const r = chamHinh('na4li3', zheli);
+    expect(r.k).toBe('gan');
+    expect(r.k === 'gan' && r.tu.h).toBe('那里');
+    expect(chamHinh('那里', zheli).k).toBe('gan');
+    expect(chamHinh('苹果', zheli).k).toBe('sai');
   });
 });

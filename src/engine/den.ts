@@ -11,10 +11,14 @@
  * 4. **Cược độ chắc chắn (hypercorrection)** — chắc chắn mà sai là lỗi được sửa nhớ
  *    lâu nhất, nên nó quay lại sớm hơn và được nêu tên ở cuối buổi.
  * Thêm: từ mới được ĐOÁN nghĩa trước khi xem (pretesting), gợi ý bằng chữ đã biết.
+ * Từ có hình (`data/hinh.ts`) thì bậc 1 hỏi bằng hình: nhìn hình → gõ chữ Hán hoặc pinyin
+ * (hình + chữ + tiếng cùng lúc — "dual coding").
  *
  * Mọi hàm ở đây thuần — màn hình `DenLong.tsx` chỉ giữ state và vẽ.
  */
+import { HINH } from '../data/hinh';
 import { DAY_MS, doSang, type Grade, type Mem } from './fsrs';
+import { chamPinyin, type KetQua } from './goPinyin';
 import { LICH, TU, nhoCua, theTheoId, type LichData, type LichState, type TheTu } from './lichOn';
 
 export type Bac = 1 | 2;
@@ -30,13 +34,23 @@ export const MAX_LAI = 3;
 export type Luot =
   /** Từ mới: đoán nghĩa trước khi được xem. */
   | { k: 'doan'; id: string }
-  /** Tự gõ. `lai` = lần gặp lại trong buổi (0 là lần chấm FSRS). */
-  | { k: 'go'; id: string; bac: Bac; moi?: true; lai: number; rung?: true };
+  /**
+   * Tự gõ. `lai` = lần gặp lại trong buổi (0 là lần chấm FSRS). `hinh` = bậc 1 hỏi bằng
+   * hình thay vì chữ — gõ chữ Hán hay pinyin đều được.
+   */
+  | { k: 'go'; id: string; bac: Bac; moi?: true; lai: number; rung?: true; hinh?: true };
 
 /** 1 = đoán, 2 = khá chắc, 3 = chắc chắn. */
 export type Cuoc = 1 | 2 | 3;
 
 export const bacCua = (m: Mem): Bac => (m.S >= BAC2_TU ? 2 : 1);
+
+/** Từ này đã có hình vẽ chưa. */
+export const coHinh = (id: string): boolean => {
+  const t = theTheoId(id);
+  return !!t && !!HINH[t.h];
+};
+const voiHinh = (id: string) => (coHinh(id) ? { hinh: true as const } : {});
 
 /**
  * Xếp một buổi từ danh sách thẻ (đúng hàng của `hangThe`, để buổi gõ và buổi lật
@@ -53,10 +67,10 @@ export function xepBuoi(st: LichState, ids: string[], now: number, data: LichDat
     .filter((id) => st.the[id])
     .map((id) => ({ id, m: nhoCua(st.the[id], data) }))
     .sort((a, b) => doSang(a.m, now) - doSang(b.m, now));
-  const bac1 = cu.filter((x) => bacCua(x.m) === 1).map((x): Luot => ({ k: 'go', id: x.id, bac: 1, lai: 0 }));
+  const bac1 = cu.filter((x) => bacCua(x.m) === 1).map((x): Luot => ({ k: 'go', id: x.id, bac: 1, lai: 0, ...voiHinh(x.id) }));
   const bac2 = cu.filter((x) => bacCua(x.m) === 2).map((x): Luot => ({ k: 'go', id: x.id, bac: 2, lai: 0 }));
 
-  const hoiMoi: Luot[] = moi.map((id) => ({ k: 'go', id, bac: 1, moi: true, lai: 0 }));
+  const hoiMoi: Luot[] = moi.map((id) => ({ k: 'go', id, bac: 1, moi: true, lai: 0, ...voiHinh(id) }));
   const khoi1: Luot[] = [];
   bac1.forEach((l, i) => {
     khoi1.push(l);
@@ -185,6 +199,27 @@ export function chamHan(raw: string, the: TheTu): KetQuaHan {
   if (go === chiHan(the.h)) return { k: 'dung' };
   const tu = TU.find((t) => t.h === go);
   return tu ? { k: 'gan', tu } : { k: 'sai' };
+}
+
+// -- bậc 1 có hình: gõ chữ Hán hoặc pinyin -------------------------------------------
+
+/**
+ * Chấm câu trả lời cho thẻ hỏi bằng hình. Có chữ Hán thì chấm chữ Hán, không thì chấm
+ * pinyin. Hai từ vẽ chung một hình (这里 / 这儿) đều tính đúng. Gõ ra pinyin của một từ
+ * khác trong bảng thì trả `gan` để màn hình cho gõ lại một lần, như với chữ Hán.
+ */
+export function chamHinh(raw: string, the: TheTu): KetQua | KetQuaHan {
+  const spec = HINH[the.h];
+  const cungHinh = TU.filter((t) => t.h !== the.h && spec && HINH[t.h] === spec);
+  if (chiHan(raw)) {
+    const r = chamHan(raw, the);
+    return r.k === 'gan' && cungHinh.some((t) => t.h === r.tu.h) ? { k: 'dung' } : r;
+  }
+  const r = chamPinyin(raw, the.p);
+  if (r.k === 'dung' || r.k === 'rong' || r.k === 'banPhim') return r;
+  if (cungHinh.some((t) => chamPinyin(raw, t.p).k === 'dung')) return { k: 'dung' };
+  const khac = TU.find((t) => t.h !== the.h && chamPinyin(raw, t.p).k === 'dung');
+  return khac ? { k: 'gan', tu: khac } : r;
 }
 
 // -- bầu trời ----------------------------------------------------------------------
