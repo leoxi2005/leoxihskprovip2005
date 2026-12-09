@@ -245,6 +245,35 @@ export class GameEngine {
     this.setState({ mode: 'lich' });
   };
 
+  /** Đèn Lồng Ký Ức — ôn cùng hàng thẻ với màn lật thẻ, nhưng tự gõ thay vì lật. */
+  openDen = (kieu: 'on' | 'them' = 'on'): void => {
+    this.hushAll();
+    this.lichKieu = kieu;
+    this.setState({ mode: 'den' });
+  };
+
+  /** Tiếng đúng/sai dùng chung với các chế độ khác. */
+  sfx = (ok: boolean): void => {
+    if (ok) this.audio.right(1);
+    else this.audio.wrong();
+  };
+
+  /** Vàng hiện có — Đèn Lồng cược bằng vàng thật của túi. */
+  coins = (): number => this.meta.coins;
+
+  /**
+   * Thắng/thua một lượt cược. Thua không làm túi âm: hết vàng thì chỉ mất tới 0.
+   * Trả về số thực sự cộng/trừ.
+   */
+  betCoins = (n: number): number => {
+    const d = Math.max(-this.meta.coins, n);
+    if (!d) return 0;
+    this.meta = addCoins(this.meta, d);
+    saveMeta(this.meta);
+    this.setState({ metaVer: this.state.metaVer + 1 });
+    return d;
+  };
+
   /** Đọc to một từ/câu bằng giọng của app (bản thu sẵn nếu có, không thì giọng máy). */
   say = (text: string): void => this.audio.speak(text);
 
@@ -1058,8 +1087,8 @@ export class GameEngine {
     }
     // The exam owns its own keyboard: a stray Escape must not end a timed paper.
     if (mode === 'exam') return;
-    // Màn lật thẻ tự lo phím của nó; ở đây chỉ giữ Escape để về trang chủ.
-    if (mode === 'lich') {
+    // Màn lật thẻ và Đèn Lồng tự lo phím của chúng; ở đây chỉ giữ Escape để về trang chủ.
+    if (mode === 'lich' || mode === 'den') {
       if (e.key === 'Escape') this.goHome();
       return;
     }

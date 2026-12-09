@@ -270,8 +270,8 @@ export function HomNay() {
             <>
               {on.denHan > 0 && <b>{on.denHan} thẻ tới hạn ôn</b>}
               {on.denHan > 0 && on.moiCon > 0 && ' · '}
-              {on.moiCon > 0 && <b>{on.moiCon} từ mới HSK 3.0</b>}. Từ đã học được nhắc lại sau 1, 3, 7, 14 và 30
-              ngày.
+              {on.moiCon > 0 && <b>{on.moiCon} từ mới HSK 3.0</b>}. Mỗi từ được hẹn ôn đúng lúc bạn sắp quên nó.
+              Lật thẻ, hoặc thắp đèn: tự gõ pinyin / chữ Hán thay vì lật.
             </>
           ) : (
             'Xong phần ôn hôm nay. Mai có thẻ mới.'
@@ -279,8 +279,18 @@ export function HomNay() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
           {on.denHan + on.moiCon > 0 && (
+            <button className="lift lift-4" onClick={() => engine.openDen('on')} style={btn('#1d2550', '#ffe3a3')}>
+              🏮 Thắp đèn (tự gõ) →
+            </button>
+          )}
+          {on.denHan + on.moiCon > 0 && (
             <button className="lift lift-4" onClick={() => engine.openLich('on')} style={btn(C.ink, C.soft)}>
               Lật thẻ →
+            </button>
+          )}
+          {on.denHan + on.moiCon === 0 && (
+            <button onClick={() => engine.openDen('on')} style={btn(C.card, C.ink)}>
+              🏮 Xem bầu trời đèn lồng
             </button>
           )}
           {on.deMai > 0 && (

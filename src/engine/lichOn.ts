@@ -15,6 +15,7 @@
 import CAP_JSON from '../data/hsk30-cap.json';
 import LICH_JSON from '../data/lich-on.json';
 import TU_JSON from '../data/tu-hsk30.json';
+import { DAY_MS, initD, khoangNgay, review, type Grade, type Mem } from './fsrs';
 import { KEYS, load, save, type SrsMap } from './storage';
 
 // -- dữ liệu ------------------------------------------------------------------
@@ -161,6 +162,11 @@ export interface TheNho {
   biet?: 1;
   /** Số lần quên. */
   quen?: number;
+  /**
+   * Trí nhớ FSRS (độ bền · độ khó · lúc ôn gần nhất). Thẻ chấm trước khi có FSRS chưa có
+   * trường này — `nhoCua` suy ra từ bậc + ngày hẹn cũ, lượt chấm kế tiếp sẽ ghi vào.
+   */
+  fs?: Mem;
 }
 
 export interface LichState {
@@ -344,7 +350,7 @@ export const linkTim = (g: GoiY): string =>
     ? `https://search.bilibili.com/all?keyword=${encodeURIComponent(g.tim)}`
     : `https://www.youtube.com/results?search_query=${encodeURIComponent(g.tim)}`;
 
-// -- flashcard: nhắc lại sau 1 · 3 · 7 · 14 · 30 ngày --------------------------------
+// -- flashcard: mỗi thẻ hẹn ôn theo trí nhớ FSRS của chính nó ------------------------
 
 /** Số từ mới được mở trong ngày (cộng 10 từ của thứ Tư khi `tuMoiThem`). */
 export function tuMoiNgay(ngay: string, tuMoiThem: boolean, data: LichData = LICH): number {
@@ -403,8 +409,39 @@ export function hangThe(st: LichState, ngay: string, kieu: 'on' | 'moi' | 'them'
 
 export type ChamThe = 'nho' | 'quen' | 'hoc' | 'biet';
 
-/** Chấm một thẻ. Trả về state mới, không sửa state cũ. */
-export function chamThe(st: LichState, id: string, kq: ChamThe, ngay: string, data: LichData = LICH): LichState {
+/** Giữa trưa của ngày `ngay` — mốc giờ mặc định khi chỉ biết ngày (test, dữ liệu cũ). */
+const trua = (ngay: string): number => parse(ngay).getTime() + DAY_MS / 2;
+
+/**
+ * Trí nhớ của một thẻ. Thẻ cũ (chấm theo 1 · 3 · 7 · 14 · 30 trước khi có FSRS) được suy
+ * ra: độ bền = khoảng đang chờ ở bậc của nó, lần ôn gần nhất = ngày hẹn trừ khoảng đó.
+ * Hai mốc này đúng nghĩa của FSRS — lúc hẹn ôn là lúc khả năng nhớ còn 90%.
+ */
+export function nhoCua(t: TheNho, data: LichData = LICH): Mem {
+  if (t.fs) return t.fs;
+  const K = data.khoangOn;
+  const tong = K.reduce((a, b) => a + b, 0);
+  const bac = Math.min(t.s, K.length - 1);
+  const S = t.s < K.length ? K[t.s] : K[K.length - 1] * 2;
+  const lanCuoi = t.due ? congNgay(t.due, -K[bac]) : congNgay(t.gap, tong);
+  const D = t.biet ? initD(4) : t.quen ? Math.min(10, initD(3) + t.quen) : initD(3);
+  return { S, D, t: trua(lanCuoi) };
+}
+
+/**
+ * Chấm một thẻ bằng thang FSRS (1 Quên · 2 Khó · 3 Được · 4 Dễ). Trả về state mới.
+ *
+ * `s` vẫn giữ nghĩa cũ — số lần nhớ liên tiếp, quên thì về 0 — vì "đã thuộc"
+ * (`daThuoc`) và bộ đếm 1.000 / 2.000 từ đọc nó. Ngày hẹn thì do FSRS quyết.
+ */
+export function chamFsrs(
+  st: LichState,
+  id: string,
+  g: Grade,
+  ngay: string,
+  now: number = trua(ngay),
+  data: LichData = LICH,
+): LichState {
   const K = data.khoangOn;
   const cu = st.the[id];
   let moi: TheNho;
@@ -412,20 +449,21 @@ export function chamThe(st: LichState, id: string, kq: ChamThe, ngay: string, da
   let onN = daOnHomNay(st, ngay);
   if (!cu) {
     moiN++;
-    // Biết rồi thì chỉ cần một lần kiểm tra lại ở mốc xa nhất.
-    moi =
-      kq === 'biet' || kq === 'nho'
-        ? { s: K.length - 1, due: congNgay(ngay, K[K.length - 1]), gap: ngay, biet: 1 }
-        : { s: 0, due: congNgay(ngay, K[0]), gap: ngay };
+    const fs = review(undefined, g, now);
+    const hen = congNgay(ngay, khoangNgay(fs.S));
+    // Thẻ mới mà "Dễ" ngay lần đầu = đã biết từ trước.
+    moi = g === 4 ? { s: K.length - 1, due: hen, gap: ngay, biet: 1, fs } : { s: 0, due: hen, gap: ngay, fs };
   } else {
     onN++;
-    if (kq === 'quen') {
-      // Quên thì mất luôn dấu "Đã biết": từ này phải đi lại từ mốc 1 ngày mới tính là thuộc.
+    const truoc = nhoCua(cu, data);
+    const fs = review(truoc, g, now, iso(new Date(truoc.t)) === ngay);
+    const hen = congNgay(ngay, khoangNgay(fs.S));
+    if (g === 1) {
+      // Quên thì mất luôn dấu "Đã biết": phải nhớ lại đủ lần mới tính là thuộc.
       const { biet: _biet, ...rest } = cu;
-      moi = { ...rest, s: 0, due: congNgay(ngay, K[0]), quen: (cu.quen ?? 0) + 1 };
+      moi = { ...rest, s: 0, due: hen, quen: (cu.quen ?? 0) + 1, fs };
     } else {
-      const s = cu.s + 1;
-      moi = { ...cu, s, due: s >= K.length ? '' : congNgay(ngay, K[s]) };
+      moi = { ...cu, s: Math.min(K.length, cu.s + 1), due: hen, fs };
     }
   }
   return {
@@ -434,6 +472,22 @@ export function chamThe(st: LichState, id: string, kq: ChamThe, ngay: string, da
     moi: { d: ngay, n: moiN },
     daOn: { d: ngay, n: onN },
   };
+}
+
+/** Lật thẻ → thang FSRS. "Học từ này" là lần gặp đầu nên tính như Quên. */
+const DIEM_LAT: Record<ChamThe, Grade> = { quen: 1, hoc: 1, nho: 3, biet: 4 };
+
+/** Chấm một thẻ ở màn lật thẻ. Từ mới bấm "Nhớ"/"Đã biết" đều là đã biết từ trước. */
+export function chamThe(
+  st: LichState,
+  id: string,
+  kq: ChamThe,
+  ngay: string,
+  data: LichData = LICH,
+  now?: number,
+): LichState {
+  const g: Grade = !st.the[id] && kq === 'nho' ? 4 : DIEM_LAT[kq];
+  return chamFsrs(st, id, g, ngay, now, data);
 }
 
 /** Thuộc = đã qua lần nhắc 7 ngày (đang chờ mốc 14 ngày trở đi), hoặc bấm "Đã biết". */

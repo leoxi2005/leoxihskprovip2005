@@ -280,7 +280,7 @@ export const isTypeQ = (q: Question): q is TypeQ | SDictQ =>
 /** The word a question is about, when it has one. */
 export const wordOf = (q: Question): Vocab | undefined => ('word' in q ? q.word : undefined);
 
-export type Mode = 'home' | 'quiz' | 'result' | 'book' | 'exam' | 'stats' | 'arcade' | 'lich';
+export type Mode = 'home' | 'quiz' | 'result' | 'book' | 'exam' | 'stats' | 'arcade' | 'lich' | 'den';
 
 export interface GameState {
   ready: boolean;

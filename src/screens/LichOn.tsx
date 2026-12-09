@@ -69,7 +69,7 @@ export function LichOn() {
     (kq: ChamThe | 'tiep') => {
       if (!the) return;
       if (kq !== 'tiep') {
-        const n = chamThe(st, id, kq, ngay);
+        const n = chamThe(st, id, kq, ngay, LICH, Date.now());
         saveLich(n);
         setSt(n);
         setDem((d) => ({ ...d, [kq]: d[kq] + 1 }));
@@ -300,7 +300,7 @@ export function LichOn() {
         ) : null}
 
         <p style={{ fontSize: 11.5, color: C.muted2, fontWeight: 600, textAlign: 'center', marginTop: 16, lineHeight: 1.5 }}>
-          Nhắc lại sau {LICH.khoangOn.join(' · ')} ngày. Phím: Space lật thẻ · 1 / 2 chọn.
+          Mỗi thẻ tự hẹn ngày ôn theo trí nhớ của nó (FSRS). Phím: Space lật thẻ · 1 / 2 chọn.
           <br />
           Bảng từ HSK 3.0: bộ dữ liệu{' '}
           <a href="https://github.com/itsyujay/hsk3-vocabulary" target="_blank" rel="noreferrer">

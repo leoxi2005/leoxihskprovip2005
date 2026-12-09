@@ -3,6 +3,7 @@ import { Confetti } from './components/Confetti';
 import { GameEngine } from './engine/GameEngine';
 import { EngineContext, useGameState } from './engine/useEngine';
 import { Arcade } from './screens/Arcade';
+import { DenLong } from './screens/DenLong';
 import { Exam } from './screens/Exam';
 import { Home } from './screens/Home';
 import { LichOn } from './screens/LichOn';
@@ -50,6 +51,8 @@ function Screens() {
       return <Arcade />;
     case 'lich':
       return <LichOn />;
+    case 'den':
+      return <DenLong />;
     default:
       return <Home />;
   }

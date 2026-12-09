@@ -30,6 +30,11 @@ export const C = {
 export const F = {
   ui: "'Baloo 2',sans-serif",
   han: "'Noto Serif SC',serif",
+  /**
+   * Pinyin có dấu thanh. Baloo 2 vẽ dấu ngang (ā ē ī ō ū) lệch sang chữ bên cạnh —
+   * "dēng" ra "deñg" — nên chỗ nào cần đọc thanh điệu thì dùng font hệ thống.
+   */
+  py: "-apple-system,system-ui,'Segoe UI','Helvetica Neue',Arial,sans-serif",
 } as const;
 
 /** Offset hard shadow, the signature of the style. */

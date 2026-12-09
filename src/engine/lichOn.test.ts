@@ -11,6 +11,7 @@ import {
   giaiDoanHienTai,
   hangThe,
   kieuNgay,
+  nhoCua,
   onHomNay,
   prepHomNay,
   streak,
@@ -21,6 +22,7 @@ import {
   vuiHomNay,
   type LichState,
 } from './lichOn';
+import { doSang } from './fsrs';
 
 const fresh = (): LichState => structuredClone(FRESH_LICH);
 /** Đánh dấu xong mọi bài đứng trước bài `id`, vào một ngày đã xa. */
@@ -181,10 +183,10 @@ describe('bài PREP hôm nay', () => {
   });
 });
 
-describe('flashcard 1 · 3 · 7 · 14 · 30', () => {
+describe('flashcard — hẹn ôn theo FSRS', () => {
   const d0 = '2026-12-14';
 
-  it('từ mới học hôm nay thì mai ôn, rồi cách 3, 7, 14, 30 ngày', () => {
+  it('từ mới học hôm nay thì mai ôn, rồi mỗi lần nhớ khoảng cách giãn ra', () => {
     const id = TU[0].id;
     let st = chamThe(fresh(), id, 'hoc', d0);
     expect(st.the[id].due).toBe(congNgay(d0, 1));
@@ -192,13 +194,31 @@ describe('flashcard 1 · 3 · 7 · 14 · 30', () => {
     const gaps: number[] = [];
     for (let i = 0; i < 5; i++) {
       st = chamThe(st, id, 'nho', d);
-      if (!st.the[id].due) break;
       gaps.push(Math.round((Date.parse(st.the[id].due) - Date.parse(d)) / 864e5));
       d = st.the[id].due;
     }
-    expect(gaps).toEqual([3, 7, 14, 30]);
-    expect(st.the[id].due).toBe('');
+    // Bộ trọng số mặc định FSRS-5, ôn đúng hạn và lần nào cũng "Nhớ".
+    expect(gaps).toEqual([2, 6, 15, 36, 82]);
     expect(daThuoc(st.the[id])).toBe(true);
+    // Thẻ không bao giờ "hết hạn" như lịch cũ — từ đã thuộc vẫn được hẹn rất xa.
+    expect(st.the[id].due).not.toBe('');
+  });
+
+  it('thuộc sau ba lần nhớ liên tiếp, như trước', () => {
+    const id = TU[0].id;
+    let st = chamThe(fresh(), id, 'hoc', d0);
+    for (let i = 0; i < 3; i++) {
+      expect(daThuoc(st.the[id])).toBe(false);
+      st = chamThe(st, id, 'nho', st.the[id].due);
+    }
+    expect(daThuoc(st.the[id])).toBe(true);
+  });
+
+  it('thẻ chấm theo lịch cũ được suy ra trí nhớ: tới hạn đúng lúc còn ~90%', () => {
+    const t = { s: 2, due: '2026-12-20', gap: '2026-12-09' };
+    const m = nhoCua(t);
+    expect(m.S).toBe(LICH.khoangOn[2]);
+    expect(doSang(m, Date.parse('2026-12-20T12:00:00'))).toBeCloseTo(0.9, 2);
   });
 
   it('quên thì quay về mốc 1 ngày', () => {
@@ -211,13 +231,15 @@ describe('flashcard 1 · 3 · 7 · 14 · 30', () => {
     expect(st.the[id].quen).toBe(1);
   });
 
-  it('"Đã biết" chỉ hẹn kiểm tra lại sau 30 ngày; quên lúc đó thì mất dấu thuộc', () => {
+  it('"Đã biết" hẹn kiểm tra lại sau ~16 ngày; quên lúc đó thì mất dấu thuộc', () => {
     const id = TU[0].id;
     let st = chamThe(fresh(), id, 'biet', d0);
-    expect(st.the[id].due).toBe(congNgay(d0, 30));
+    expect(st.the[id].due).toBe(congNgay(d0, 16));
     expect(daThuoc(st.the[id])).toBe(true);
-    st = chamThe(st, id, 'quen', congNgay(d0, 30));
+    st = chamThe(st, id, 'quen', congNgay(d0, 16));
     expect(daThuoc(st.the[id])).toBe(false);
+    // Quên một từ từng nhớ chắc: độ bền tụt còn ~3 ngày (không về 0 như từ chưa từng biết).
+    expect(st.the[id].due).toBe(congNgay(d0, 19));
   });
 
   it('mỗi ngày thường 3 từ mới; thứ Tư mở thêm 10', () => {
