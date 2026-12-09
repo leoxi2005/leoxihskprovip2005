@@ -290,7 +290,7 @@ export function HomNay() {
           )}
           {on.denHan + on.moiCon === 0 && (
             <button onClick={() => engine.openDen('on')} style={btn(C.card, C.ink)}>
-              🏮 Xem bầu trời đèn lồng
+              🏮 Luyện thêm bằng Đèn Lồng (tự gõ) →
             </button>
           )}
           {on.deMai > 0 && (

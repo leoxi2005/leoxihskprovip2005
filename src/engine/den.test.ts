@@ -6,6 +6,7 @@ import {
   chenLai,
   diemFsrs,
   goiYChu,
+  hangLuyen,
   luaChonNghia,
   xepBuoi,
   type Luot,
@@ -62,6 +63,18 @@ describe('xếp buổi Đèn Lồng', () => {
     expect(moi.map((l) => l.id)).toEqual([a, b, a, d]);
     const cuoi = chenLai(h, 2, { k: 'go', id: d, bac: 2, lai: 1 }, 3);
     expect(cuoi.map((l) => l.id)).toEqual([a, b, d, d]);
+  });
+});
+
+describe('luyện thêm khi hết thẻ tới hạn', () => {
+  it('lấy đèn mờ nhất trước, kể cả chưa tới hạn, tối đa n đèn', () => {
+    const [a, b, c] = TU.slice(0, 3).map((t) => t.id);
+    let st = fresh();
+    st = voi(st, a, 10, 1);
+    st = voi(st, b, 2, 3);
+    st = voi(st, c, 5, 2);
+    expect(hangLuyen(st, now, 2)).toEqual([b, c]);
+    expect(hangLuyen(fresh(), now)).toEqual([]);
   });
 });
 

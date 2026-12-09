@@ -68,6 +68,19 @@ export function xepBuoi(st: LichState, ids: string[], now: number, data: LichDat
 }
 
 /**
+ * Luyện thêm khi hôm nay đã hết thẻ tới hạn: những đèn mờ nhất trong số từ đã học, kể
+ * cả chưa tới hạn. Ôn sớm FSRS chỉ cộng ít độ bền (R còn cao) — có ích, không hại lịch.
+ */
+export function hangLuyen(st: LichState, now: number, n = 15, data: LichData = LICH): string[] {
+  return Object.keys(st.the)
+    .filter((id) => theTheoId(id))
+    .map((id) => ({ id, R: doSang(nhoCua(st.the[id], data), now) }))
+    .sort((a, b) => a.R - b.R)
+    .slice(0, n)
+    .map((x) => x.id);
+}
+
+/**
  * Chèn lượt học lại vào hàng, cách `cach` thẻ — nhưng không vượt sang khối của bàn
  * phím khác. Trả về hàng mới.
  */

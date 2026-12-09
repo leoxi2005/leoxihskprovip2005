@@ -456,14 +456,17 @@ export function chamFsrs(
   } else {
     onN++;
     const truoc = nhoCua(cu, data);
-    const fs = review(truoc, g, now, iso(new Date(truoc.t)) === ngay);
+    const cungNgay = iso(new Date(truoc.t)) === ngay;
+    const fs = review(truoc, g, now, cungNgay);
     const hen = congNgay(ngay, khoangNgay(fs.S));
     if (g === 1) {
       // Quên thì mất luôn dấu "Đã biết": phải nhớ lại đủ lần mới tính là thuộc.
       const { biet: _biet, ...rest } = cu;
       moi = { ...rest, s: 0, due: hen, quen: (cu.quen ?? 0) + 1, fs };
     } else {
-      moi = { ...cu, s: Math.min(K.length, cu.s + 1), due: hen, fs };
+      // Nhớ lại trong cùng ngày vừa học/ôn chưa phải là nhớ qua đêm — không tính vào chuỗi
+      // "thuộc", không thì luyện thêm ba lần một buổi là từ nào cũng thành đã thuộc.
+      moi = { ...cu, s: cungNgay ? cu.s : Math.min(K.length, cu.s + 1), due: hen, fs };
     }
   }
   return {

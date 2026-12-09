@@ -10,6 +10,7 @@ import {
   chenLai,
   diemFsrs,
   goiYChu,
+  hangLuyen,
   luaChonNghia,
   xepBuoi,
   xuCuoc,
@@ -143,6 +144,8 @@ export function DenLong() {
   const [kq, setKq] = useState<KQ | null>(null);
   const [nk, setNk] = useState<Record<string, NK>>({});
   const [xuBuoi, setXuBuoi] = useState(0);
+  /** Buổi luyện thêm: không tính vào số lượt ôn của ngày, để không ăn trần thẻ tới hạn. */
+  const [luyen, setLuyen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [cao] = useState(() => Math.round(Math.min(520, Math.max(300, window.innerHeight * 0.52))));
 
@@ -167,10 +170,11 @@ export function DenLong() {
     else setBuoc(x.bac !== p ? 'doiPhim' : 'go');
   }, []);
 
-  const batDau = (kieu: 'on' | 'them') => {
-    engine.lichKieu = kieu;
-    const h = xepBuoi(st, hangThe(st, ngay, kieu), Date.now());
+  const batDau = (kieu: 'on' | 'them' | 'luyen') => {
+    const ids = kieu === 'luyen' ? hangLuyen(st, Date.now()) : hangThe(st, ngay, kieu);
+    const h = xepBuoi(st, ids, Date.now());
     if (!h.length) return;
+    setLuyen(kieu === 'luyen');
     setHang(h);
     setQi(0);
     setPhim(0);
@@ -211,7 +215,8 @@ export function DenLong() {
     let hen: number | null = null;
     let xu = 0;
     if (l.lai === 0) {
-      const st2 = chamFsrs(st, l.id, diemFsrs(dung, cuoc, !!l.moi), ngay, Date.now());
+      const cham2 = chamFsrs(st, l.id, diemFsrs(dung, cuoc, !!l.moi), ngay, Date.now());
+      const st2 = luyen ? { ...cham2, daOn: st.daOn } : cham2;
       saveLich(st2);
       setSt(st2);
       hen = cachNgay(ngay, st2.the[l.id].due);
@@ -281,9 +286,9 @@ export function DenLong() {
     if (e.repeat) return;
     const el = e.target as HTMLElement | null;
     if (el && el.tagName === 'INPUT') return;
-    if (pha === 'sanh' && e.key === 'Enter' && on.denHan + on.moiCon > 0) {
+    if (pha === 'sanh' && e.key === 'Enter') {
       e.preventDefault();
-      return batDau('on');
+      return batDau(on.denHan + on.moiCon > 0 ? 'on' : 'luyen');
     }
     if (pha === 'xong' && e.key === 'Enter') {
       e.preventDefault();
@@ -367,6 +372,7 @@ export function DenLong() {
     const sapTat = dens.filter((d) => d.toiHan).length;
     const chua = dens.filter((d) => d.R === null).length;
     const co = on.denHan + on.moiCon;
+    const soDaHoc = dens.length - chua;
     return khung(
       <>
         <BauTroi dens={dens} cao={cao} />
@@ -387,8 +393,18 @@ export function DenLong() {
                 🏮 Thắp đèn →
               </button>
             </>
+          ) : soDaHoc > 0 ? (
+            <>
+              <div style={{ fontSize: 17, fontWeight: 800 }}>Hôm nay hết đèn tới hạn ✨</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: C.body, marginTop: 4 }}>
+                Muốn gõ thêm thì luyện những đèn mờ nhất — không bắt buộc, không ảnh hưởng lịch hôm nay.
+              </div>
+              <button className="lift lift-4" onClick={() => batDau('luyen')} style={{ ...nut(C.ink, C.soft, true), marginTop: 12 }}>
+                🏮 Luyện thêm {Math.min(15, soDaHoc)} đèn →
+              </button>
+            </>
           ) : (
-            <div style={{ fontSize: 17, fontWeight: 800 }}>Hôm nay đèn nào cũng sáng. Mai quay lại nhé ✨</div>
+            <div style={{ fontSize: 17, fontWeight: 800 }}>Chưa có đèn nào — học từ mới ở "Hôm nay học gì" trước nhé.</div>
           )}
           {on.deMai > 0 && (
             <div style={{ marginTop: 10 }}>

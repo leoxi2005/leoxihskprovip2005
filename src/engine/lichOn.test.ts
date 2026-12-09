@@ -214,6 +214,15 @@ describe('flashcard — hẹn ôn theo FSRS', () => {
     expect(daThuoc(st.the[id])).toBe(true);
   });
 
+  it('nhớ lại ngay trong ngày vừa học không tính vào chuỗi "thuộc"', () => {
+    const id = TU[0].id;
+    let st = chamThe(fresh(), id, 'hoc', d0);
+    for (let i = 0; i < 3; i++) st = chamThe(st, id, 'nho', d0);
+    expect(st.the[id].s).toBe(0);
+    expect(daThuoc(st.the[id])).toBe(false);
+    expect(st.the[id].due).toBe(congNgay(d0, 1));
+  });
+
   it('thẻ chấm theo lịch cũ được suy ra trí nhớ: tới hạn đúng lúc còn ~90%', () => {
     const t = { s: 2, due: '2026-12-20', gap: '2026-12-09' };
     const m = nhoCua(t);
