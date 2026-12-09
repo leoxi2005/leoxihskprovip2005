@@ -53,6 +53,8 @@ interface KQ {
   xu: number;
   hen: number | null;
   rung: boolean;
+  /** Bấm "Không nhớ": xem đáp án luôn, không cược, không mất xu. */
+  khong?: boolean;
 }
 
 /** Nhật ký buổi, một dòng mỗi từ — cho bảng tổng kết. */
@@ -214,9 +216,9 @@ export function DenLong() {
   const cham = (s: string): KetQua | KetQuaHan =>
     l?.k === 'go' && the ? (l.hinh ? chamHinh(s, the) : l.bac === 1 ? chamPinyin(s, the.p) : chamHan(s, the)) : { k: 'sai' };
 
-  const ketQua = (cuoc: Cuoc) => {
+  const ketQua = (cuoc: Cuoc, khong = false) => {
     if (l?.k !== 'go' || !the) return;
-    const r = cham(go);
+    const r: KetQua | KetQuaHan = khong ? { k: 'sai' } : cham(go);
     const dung = r.k === 'dung';
     let hen: number | null = null;
     let xu = 0;
@@ -227,10 +229,10 @@ export function DenLong() {
       saveLich(st2);
       setSt(st2);
       hen = cachNgay(ngay, st2.the[l.id].due);
-      xu = engine.betCoins(xuCuoc(dung, cuoc));
+      xu = khong ? 0 : engine.betCoins(xuCuoc(dung, cuoc));
       setXuBuoi((x) => x + xu);
     }
-    const rung = !dung && l.lai === 0 && cuoc === 3;
+    const rung = !dung && !khong && l.lai === 0 && cuoc === 3;
     if (!dung && l.lai < MAX_LAI) {
       const lai = { ...l, lai: l.lai + 1, ...(rung || l.rung ? { rung: true as const } : {}) };
       setHang((h) => chenLai(h, qi, lai, rung ? CACH_LAI_RUNG : CACH_LAI));
@@ -245,19 +247,26 @@ export function DenLong() {
             : { ...(cu ?? { the, dau: false, rung: false, hen: null, moi: false }), lai: (cu?.lai ?? 0) + 1 },
       };
     });
-    engine.sfx(dung);
+    if (!khong) engine.sfx(dung);
     setTimeout(() => engine.say(the.h), 380);
-    setKq({ dung, ct: r, go, xu, hen, rung });
+    setKq({ dung, ct: r, go: khong ? '' : go, xu, hen, rung, ...(khong ? { khong } : {}) });
     setGo('');
     setNhac('');
     setBuoc('kq');
+  };
+
+  /** Không nhớ ra: hiện đáp án + đọc lên ngay, tính là Quên, rồi gõ lại một lần. */
+  const khongNho = () => {
+    if (l?.k !== 'go' || buoc !== 'go') return;
+    ketQua(1, true);
   };
 
   const enter = () => {
     if (l?.k !== 'go' || !the) return;
     if (buoc === 'go') {
       const r = cham(go);
-      if (r.k === 'rong') return;
+      // Enter lần đầu khi ô trống chỉ nhắc, lần hai mới xem đáp án — tránh lỡ tay.
+      if (r.k === 'rong') return nhac === 'rong' ? khongNho() : setNhac('rong');
       if (r.k === 'banPhim') return setNhac(l.hinh ? 'kb0' : l.bac === 1 ? 'kb1' : 'kb2');
       if (r.k === 'gan' && !daGan) {
         setDaGan(true);
@@ -677,7 +686,7 @@ export function DenLong() {
             value={go}
             onChange={(e) => {
               setGo(e.target.value);
-              if (nhac.startsWith('kb')) setNhac('');
+              if (nhac.startsWith('kb') || nhac === 'rong') setNhac('');
             }}
             onKeyDown={onInputKey}
             readOnly={buoc === 'cuoc'}
@@ -707,7 +716,16 @@ export function DenLong() {
           )}
           <Nhac nhac={nhac} />
           {buoc === 'go' && (
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.muted, marginTop: 8 }}>Enter để chốt · Esc về trang chủ</div>
+            <>
+              <button
+                className="lift lift-4"
+                onClick={khongNho}
+                style={{ ...nut(C.card, C.ink), padding: '7px 16px', fontSize: 14, marginTop: 12, boxShadow: shadow(3) }}
+              >
+                🙈 Không nhớ — xem đáp án
+              </button>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: C.muted, marginTop: 8 }}>Enter để chốt · Esc về trang chủ</div>
+            </>
           )}
         </>
       )}
@@ -732,8 +750,8 @@ export function DenLong() {
 
       {buoc === 'kq' && kq && (
         <div style={{ marginTop: 8, animation: 'fadeup .25s ease' }}>
-          <div style={{ fontSize: 19, fontWeight: 800, color: kq.dung ? C.okInk : C.badInk }}>
-            {kq.dung ? '✨ Đúng — đèn sáng lại!' : kq.rung ? '😱 Chắc chắn mà sai!' : 'Chưa đúng — đèn chập chờn'}
+          <div style={{ fontSize: 19, fontWeight: 800, color: kq.khong ? C.ink : kq.dung ? C.okInk : C.badInk }}>
+            {kq.khong ? '🙈 Không sao — nhìn kỹ, nghe đọc, rồi gõ lại' : kq.dung ? '✨ Đúng — đèn sáng lại!' : kq.rung ? '😱 Chắc chắn mà sai!' : 'Chưa đúng — đèn chập chờn'}
             {kq.xu !== 0 && (
               <span style={{ marginLeft: 8, color: kq.xu > 0 ? C.gold : C.badInk }}>
                 {kq.xu > 0 ? '+' : ''}
@@ -741,7 +759,7 @@ export function DenLong() {
               </span>
             )}
           </div>
-          {!kq.dung && <ChiTiet kq={kq} />}
+          {!kq.dung && !kq.khong && <ChiTiet kq={kq} />}
           {kq.rung && (
             <div style={{ fontSize: 13.5, fontWeight: 700, color: C.body, marginTop: 4 }}>
               Lỗi mình tưởng chắc lại là lỗi được sửa nhớ lâu nhất — từ này sẽ quay lại sớm hơn.
@@ -853,9 +871,10 @@ function Nhac({ nhac }: { nhac: string }) {
   else if (nhac === 'kb1') msg = '⌨️ Có vẻ bộ gõ tiếng Việt / tiếng Trung đang bật — chuyển sang ABC rồi gõ lại.';
   else if (nhac === 'kb2') msg = '⌨️ Chưa thấy chữ Hán — bật bộ gõ tiếng Trung (Pinyin) rồi gõ lại.';
   else if (nhac === 'golai') msg = 'Chưa khớp — gõ lại y như đáp án nhé.';
+  else if (nhac === 'rong') msg = 'Không nhớ ra? Nhấn Enter lần nữa để xem đáp án.';
   else if (nhac.startsWith('gan:')) {
     const [h, vi] = nhac.slice(4).split('|');
     msg = `«${h}» (${vi}) gần nghĩa nhưng là từ khác. Thử lại một lần — không mất vàng.`;
   }
-  return <div style={{ fontSize: 14, fontWeight: 800, color: C.badInk, marginTop: 8 }}>{msg}</div>;
+  return <div style={{ fontSize: 14, fontWeight: 800, color: nhac === 'rong' ? C.body : C.badInk, marginTop: 8 }}>{msg}</div>;
 }
